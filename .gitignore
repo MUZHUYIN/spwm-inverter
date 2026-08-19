@@ -1,0 +1,13 @@
+# ===== Keil 构建产物 =====
+Objects/
+Listings/
+DebugConfig/
+*.uvoptx
+*.bak
+
+# ===== 编辑器/IDE 本地配置 =====
+.vscode/
+
+# ===== 系统文件 =====
+Thumbs.db
+Desktop.ini

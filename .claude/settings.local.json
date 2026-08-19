@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cp \"C:/Users/MUZHUYIN/Desktop/标准库/19.MultiConv/System/Delay.c\" \"C:/Users/MUZHUYIN/Desktop/逆变电源/System/\")",
+      "Bash(cp \"C:/Users/MUZHUYIN/Desktop/标准库/19.MultiConv/System/Delay.h\" \"C:/Users/MUZHUYIN/Desktop/逆变电源/System/\")",
+      "Bash(cp \"C:/Users/MUZHUYIN/Desktop/标准库/19.MultiConv/System/I2C.c\" \"C:/Users/MUZHUYIN/Desktop/逆变电源/System/\")",
+      "Bash(cp \"C:/Users/MUZHUYIN/Desktop/标准库/19.MultiConv/System/I2C.h\" \"C:/Users/MUZHUYIN/Desktop/逆变电源/System/\")"
+    ]
+  }
+}
