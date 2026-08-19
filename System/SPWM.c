@@ -55,8 +55,10 @@ const uint16_t sine_table[SPWM_TABLE_SIZE] = {
 volatile uint32_t g_phase_acc = 0;
 /** @brief DDS 相位增量，由 FreqCtrl 模块根据目标频率计算写入 */
 volatile uint32_t g_phase_inc = 0;
-/** @brief 调制指数，范围 0.0f ~ 1.0f，决定输出电压幅度 */
-volatile float    g_mod_index = 0.8f;
+/** @brief 调制指数，范围 0.0f ~ 1.0f，决定输出电压幅度
+ *  @note  默认 0（无输出），由 PID 控制模块在启动后接管并软启动爬升，
+ *         避免上电瞬间满占空比输出 */
+volatile float    g_mod_index = 0.0f;
 
 /**
   * @brief   初始化 SPWM 模块：配置 TIM1 中心对齐互补 PWM、死区、更新中断及 GPIO
@@ -95,7 +97,10 @@ void SPWM_Init(void)
     TIM_TimeBaseInitStruct.TIM_Prescaler = 0;                              // 不分频, 72MHz
     TIM_TimeBaseInitStruct.TIM_CounterMode = TIM_CounterMode_CenterAligned1; // 中心对齐模式1
     TIM_TimeBaseInitStruct.TIM_Period = SPWM_ARR_VALUE;                    // ARR = 1799
-    TIM_TimeBaseInitStruct.TIM_RepetitionCounter = 0;
+    // 重要: 中心对齐模式下, RCR=0 时更新事件在上溢和下溢各产生一次 (2×载波频率),
+    // 会导致 DDS 中断率为 40kHz 而相位增量按 20kHz 计算, 输出频率翻倍.
+    // RCR=1 使更新事件每个完整 PWM 周期(50us)仅产生一次, 与相位增量计算一致.
+    TIM_TimeBaseInitStruct.TIM_RepetitionCounter = 1;                      // RCR=1: 每 PWM 周期一次更新
     TIM_TimeBaseInitStruct.TIM_ClockDivision = TIM_CKD_DIV1;
     TIM_TimeBaseInit(TIM1, &TIM_TimeBaseInitStruct);
 

@@ -11,13 +11,15 @@
 | 主控芯片 | STM32F103C8T6 (Cortex-M3, 72MHz) |
 | PWM 载波频率 | 20 kHz |
 | PWM 计数模式 | 中心对齐模式 1 |
+| 重复计数器 RCR | 1 (每 PWM 周期一次更新事件，防止输出频率翻倍) |
 | 死区时间 | ~1.0 us |
 | SPWM 正弦表 | 256 点/周期 |
 | 频率合成方式 | DDS (直接数字频率合成)，32 位相位累加器 |
 | 默认输出频率 | 50.0 Hz |
 | 频率调节范围 | 40.0 ~ 70.0 Hz |
 | 频率分辨率 | 0.000005 Hz (DDS 固有精度) |
-| 调制指数 | 0.0 ~ 1.0 (默认 0.8) |
+| 调制指数 | 0.0 ~ 1.0 (PID 闭环控制，上电从 0 软启动) |
+| PID 稳压 | 位置式 PID，目标 30.0 V (分压比 11 量程内留余量)，10ms 周期 |
 | ADC 分辨率 | 12 位 |
 | ADC 采样通道 | CH0 (PA0)，16 点滑动平均 |
 | 串口通信 | USART2, 115200 8N1 |
@@ -109,6 +111,7 @@
 ├── System/                   ← 应用层驱动模块 (本项目编写)
 │   ├── SPWM.c/h              ← ★ SPWM 核心算法模块
 │   ├── FreqCtrl.c/h          ← ★ 频率控制模块
+│   ├── PID.c/h               ← ★ PID 闭环稳压模块 (输出调制指数)
 │   ├── ADC_Sample.c/h        ← ADC 电压采样模块
 │   ├── Button.c/h            ← 按键状态机模块
 │   ├── OLED.c/h              ← OLED 显示驱动模块
@@ -127,8 +130,9 @@
 
 ```
 main.c
-  ├── SPWM.c      ──→ TIM1 硬件 (中心对齐 PWM + 死区)
+  ├── SPWM.c      ──→ TIM1 硬件 (中心对齐 PWM + 死区 + RCR=1)
   ├── FreqCtrl.c  ──→ SPWM.c (写入 g_phase_inc)
+  ├── PID.c       ──→ SPWM.c (写入 g_mod_index) + ADC_Sample.c (读电压)
   ├── ADC_Sample.c──→ ADC1 硬件 (PA0 电压采样)
   ├── Button.c    ──→ GPIO (PB0/PB1) + Delay.c (currentTick)
   ├── OLED.c      ──→ I2C.c ──→ I2C1 硬件 (PB8/PB9)
@@ -136,7 +140,7 @@ main.c
   └── Delay.c     ──→ SysTick (1ms 中断)
 
 stm32f10x_it.c
-  └── TIM1_UP_IRQHandler ──→ SPWM.c (DDS 相位累加 + CCR 更新)
+  └── TIM1_UP_IRQHandler ──→ SPWM.c (DDS 相位累加 + CCR 更新, 20kHz)
 ```
 
 ### 中断架构
@@ -145,6 +149,10 @@ stm32f10x_it.c
 |--------|--------|------|------|
 | TIM1_UP (更新中断) | 0 (最高) | 50us (20kHz) | DDS 相位累加，查正弦表，更新 CCR1/CCR2 |
 | SysTick | 15 (最低) | 1ms | currentTick 自增，驱动主循环时间片调度 |
+
+> **RCR 说明**：TIM1 配置 `TIM_RepetitionCounter = 1`，使中心对齐模式下更新事件
+> 每个完整 PWM 周期（50us）仅产生一次。若 RCR=0，更新事件在上溢和下溢各产生
+> 一次（40kHz），DDS 相位增量按 20kHz 计算会导致**输出频率翻倍**。
 
 ---
 
@@ -163,6 +171,7 @@ stm32f10x_it.c
 **TIM1 配置**：
 - 计数模式：中心对齐模式 1 (先上计数再下计数)
 - ARR = 1799 → 载波频率 = 72MHz / (2 × 1800) = 20kHz
+- **RCR = 1** → 更新事件每 PWM 周期一次 (RCR=0 时上下溢各一次, 输出频率翻倍)
 - CH1 (PA8) + CH1N (PB13)：桥臂 A 互补输出
 - CH2 (PA9) + CH2N (PB14)：桥臂 B 互补输出
 - 死区 DTG = 72 → ~1.0us (72 × 13.89ns)
@@ -206,6 +215,31 @@ uint32_t FreqCtrl_GetPhaseInc(void);       // 获取 DDS 相位增量
 
 ---
 
+### PID.c / PID.h — 闭环稳压
+
+**功能**：位置式 PID 控制器，以输出电压为被控量、调制指数为控制量，实现闭环稳压。PID 输出直接写入 SPWM 调制指数，自动补偿负载变化引起的电压跌落。
+
+**关键参数**：
+- 目标电压 30.0V —— 与 ADC 分压比 11.0 匹配（量程上限 36.3V），留出调节余量
+- Kp=0.005 / Ki=0.001 / Kd=0.002，控制周期 10ms（主循环调用）
+- 积分限幅 ±0.5（抗积分饱和），输出限幅 0.0~1.0（调制指数范围）
+- 改变设定值或参数时自动复位积分/微分历史，防止输出突变
+
+**软启动**：`g_mod_index` 默认 0（无输出），主循环进入前先采样一次真实电压，
+PID 从真实电压起算、从零调制指数爬升，避免上电瞬间满占空比冲击。
+
+**API**：
+```c
+void  PID_Init(void);                                  // 初始化 (默认参数)
+void  PID_SetSetpoint(float setpoint);                 // 设置目标电压 (V)
+float PID_GetSetpoint(void);                           // 获取目标电压
+float PID_Compute(float measured_value);               // 执行一次 PID 计算, 返回调制指数
+void  PID_SetTunings(float Kp, float Ki, float Kd);    // 在线调参
+void  PID_Reset(void);                                 // 复位积分与微分历史
+```
+
+---
+
 ### ADC_Sample.c / ADC_Sample.h — 电压采样
 
 **功能**：通过 ADC1 通道 0 (PA0) 采集输出电压，带 16 点滑动平均滤波。
@@ -215,6 +249,10 @@ uint32_t FreqCtrl_GetPhaseInc(void);       // 获取 DDS 相位增量
 2. 原始值写入 16 点环形缓冲区
 3. 对缓冲区求平均，消除噪声
 4. 按 3.3V/4095 转换为引脚电压，再乘以分压比 (11.0) 得到实际电压
+
+> **量程注意**：分压比 11.0 时最大可测电压 = 3.3V × 11 = **36.3V**，
+> PID 目标电压须在此范围内（当前 30V）。若硬件分压比不同，需同步修改
+> `ADC_DIVIDER_RATIO` 与 `PID_SETPOINT_DEFAULT`。
 
 **API**：
 ```c
@@ -265,11 +303,14 @@ uint8_t Button_GetLongPress(uint8_t btn_id);    // 查询长按标志 (读后清
 │                        │
 │ Freq:  50.0 Hz         │  ← 输出频率
 │                        │
-│ Volt:  220.0 V         │  ← 输出电压
+│ Volt:   30.0 V         │  ← 输出电压 (PID 目标)
 │                        │
-│ Status: RUN            │  ← 运行状态
+│ M:0.80  PID:OK         │  ← 调制指数 + PID 状态
 └────────────────────────┘
 ```
+
+> **注意**：8x16 字体占用上下两页，所有显示起始页必须 ≤ 6
+> （`OLED_ShowChar` 内置越界保护，y=7 时绘制会被丢弃）。
 
 **API**：
 ```c
@@ -401,6 +442,7 @@ while(1) {
     │    → Button_Process() + 事件分发          │
     ├─────────────────────────────────────────┤
     │ 2. 时间片任务 (else-if 链，每周期最多一个)│
+    │    ├─ PID 计算  (每 10ms, 输出调制指数)   │
     │    ├─ ADC 采样  (每 50ms)                 │
     │    ├─ OLED 刷新 (每 300ms)                │
     │    ├─ USART 发送 (每 500ms)               │
@@ -430,6 +472,8 @@ while(1) {
 - **PWM 波形**：示波器检查 PA8/PB13 (桥臂 A) 和 PA9/PB14 (桥臂 B)
   - 应看到互补 PWM，频率 20kHz，死区约 1us
   - 两桥臂之间相位差 180 度
+- **输出正弦波**：LC 滤波后示波器量输出端，**频率必须与 OLED 显示一致**
+  - 显示 50.0Hz 时输出必须是 50Hz（若为 100Hz 说明更新事件频率配置有误）
 - **调频**：按 PB0/PB1，OLED 显示频率变化
 - **串口**：PC 端打开串口助手 (115200 8N1)，查看状态数据
 - **LED**：PC13 每 500ms 翻转一次，指示系统正常运行

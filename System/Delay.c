@@ -22,6 +22,11 @@ void Delay_Init(void)
   * @brief  微秒级延时
   * @param  xus 延时时长，范围：0~233015
   * @retval 无
+  * @warning 本函数会直接改写 SysTick 的 LOAD/VAL/CTRL 寄存器,
+  *          与 Delay_Init() 配置的 1ms 中断时基冲突!
+  *          调用后将破坏 currentTick 毫秒计时 (主循环时间片调度会紊乱).
+  *          当前工程无运行期调用者, 若将来需要延时请优先使用
+  *          My_Delay() (基于 currentTick, 不影响时基).
   */
 void Delay_us(uint32_t xus)
 {

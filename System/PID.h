@@ -17,8 +17,11 @@
 /** @brief PID 默认微分系数 */
 #define PID_KD_DEFAULT      0.002f
 
-/** @brief PID 默认目标电压 (V) */
-#define PID_SETPOINT_DEFAULT 220.0f
+/** @brief PID 默认目标电压 (V)
+ *  @note  与 ADC 分压比 11.0 匹配: ADC 量程上限 = 3.3V × 11 = 36.3V,
+ *         目标取 30V 留出调节余量. 若硬件分压比不同, 需同步修改
+ *         ADC_Sample.h 的 ADC_DIVIDER_RATIO 与本站 */
+#define PID_SETPOINT_DEFAULT 30.0f
 
 /** @brief 积分项上限，防止积分饱和 */
 #define PID_INTEGRAL_MAX     0.5f

@@ -58,11 +58,10 @@ static void Display_ShowInterface(uint16_t freq_0p1hz, float voltage)
     OLED_ShowFloat(40, 4, voltage, 3, 1);
     OLED_ShowString(96, 4, "V");
 
-    // PID 状态
-    OLED_ShowString(0, 6, "PID:  OK");
-
-    // 调制指数 (PID 输出)
-    OLED_ShowFloat(0, 7, SPWM_GetModIndex(), 1, 2);
+    // 调制指数 + PID 状态 (8x16 字体占两页, y 最大为 6, 不能使用第 7 页)
+    OLED_ShowString(0, 6, "M:");
+    OLED_ShowFloat(16, 6, SPWM_GetModIndex(), 1, 2);
+    OLED_ShowString(64, 6, "PID:OK");
 
     OLED_Update();
 }
@@ -107,7 +106,10 @@ int main(void)
     SPWM_Start();
 
     /* ======== 主循环工作变量 ======== */
-    float    g_voltage = 0;             /**< 缓存 ADC 采样得到的输出电压值 (V)，供 PID、OLED、USART 使用 */
+    /* 上电先采一次真实电压再进入主循环: 否则首个 PID 计算 (t=10ms) 会拿到 0V,
+       误差被限幅到最大, 调制指数直接跳到 1.0 (满输出), 产生上电冲击.
+       现在 PID 从真实电压起算, 配合 SPWM 默认调制指数 0, 实现软启动爬升 */
+    float    g_voltage = ADC_Sample_GetVoltage();  /**< 输出电压缓存 (V)，供 PID、OLED、USART 使用 */
     uint32_t last_pid_tick = 0;         /**< 上次 PID 计算的时间戳 (ms)，用于 10ms PID 控制周期判断 */
     uint32_t last_adc_tick = 0;         /**< 上次 ADC 采样的时间戳 (ms)，用于 50ms 采样周期判断 */
     uint32_t last_display_tick = 0;     /**< 上次 OLED 刷新的时间戳 (ms)，用于 300ms 显示周期判断 */

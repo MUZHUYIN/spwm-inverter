@@ -104,9 +104,13 @@ void OLED_SetCursor(uint8_t x, uint8_t y)
   * @param   x   起始列地址
   * @param   y   起始页地址 (0~6，字体占两页)
   * @param   ch  ASCII 字符 (0x20~0x7E)，超出范围替换为空格
+  * @note    越界保护: 8x16 字体占用两页, y 必须 ≤ 6; x 必须 ≤ 120,
+  *          否则直接丢弃本次绘制, 防止破坏帧缓冲区以外的内存
   */
 void OLED_ShowChar(uint8_t x, uint8_t y, char ch)
 {
+    if(y >= OLED_PAGES - 1) return;      // 越界保护: y=7 时下半页会写穿缓冲区
+    if(x > OLED_WIDTH - 8)  return;      // 越界保护: 字符宽度 8 像素
     if(ch < ' ' || ch > '~') ch = ' ';
     uint8_t idx = ch - ' ';
 

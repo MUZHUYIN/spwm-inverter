@@ -33,7 +33,7 @@ static float pid_prev_error = 0.0f;
 /**
   * @brief   初始化 PID 控制器
   * @retval  无
-  * @note    设置默认的 Kp/Ki/Kd 参数和目标值 220V，
+  * @note    设置默认的 Kp/Ki/Kd 参数和目标值 30V (与 ADC 分压比 11 的量程匹配)，
   *          并清零积分累加器和上一次误差
   */
 void PID_Init(void)
@@ -41,7 +41,7 @@ void PID_Init(void)
     pid_Kp       = PID_KP_DEFAULT;       // 比例系数: 0.005
     pid_Ki       = PID_KI_DEFAULT;       // 积分系数: 0.001
     pid_Kd       = PID_KD_DEFAULT;       // 微分系数: 0.002
-    pid_setpoint = PID_SETPOINT_DEFAULT; // 目标电压: 220V
+    pid_setpoint = PID_SETPOINT_DEFAULT; // 目标电压: 30V (量程内)
     pid_integral = 0.0f;                 // 积分累加器清零
     pid_prev_error = 0.0f;              // 上一次误差清零
 }
