@@ -1,6 +1,8 @@
 # SPWM 数字逆变电源
 
-基于 STM32F103C8T6 的数字逆变电源系统，采用全桥拓扑，通过 SPWM（正弦脉宽调变）算法实现 DC-AC 变换，支持按键实时调频、OLED 显示和串口数据上报。
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+基于 STM32F103C8T6 的数字逆变电源系统，采用全桥拓扑，通过 SPWM（正弦脉宽调变）算法实现 DC-AC 变换，支持按键实时调频、PID 闭环稳压、OLED 显示和串口数据上报。
 
 ---
 
@@ -496,3 +498,10 @@ while True:
 - **芯片包**：Keil.STM32F1xx_DFP.2.2.0
 - **固件库**：STM32F10x Standard Peripheral Library V3.5.0
 - **调试器**：ST-Link V2 或 J-Link
+
+---
+
+## License
+
+本项目采用 [MIT License](LICENSE) 开源许可，Copyright © 2026 MUZHUYIN。
+
